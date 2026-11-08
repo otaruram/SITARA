@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Loader2, ShieldCheck, Lock } from 'lucide-react';
+import SitaraLogo from '../components/SitaraLogo';
 
 export default function Auth() {
   const [loading, setLoading] = useState(false);
@@ -42,8 +43,8 @@ export default function Auth() {
         
         {/* Seal & Heading */}
         <div className="text-center space-y-3">
-          <div className="w-12 h-12 rounded bg-stone-900 text-stone-100 flex items-center justify-center font-serif-display text-2xl font-bold mx-auto border border-stone-800 shadow-sm">
-            S
+          <div className="flex justify-center">
+            <SitaraLogo size="xl" variant="mark" />
           </div>
 
           <div>

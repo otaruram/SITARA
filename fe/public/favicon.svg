@@ -1,15 +1,101 @@
 <svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <rect width="512" height="512" rx="128" fill="#0F172A"/>
-  <path d="M368 208H208C190.327 208 176 222.327 176 240V320C176 337.673 190.327 352 208 352H224V400L272 352H368C385.673 352 400 337.673 400 320V240C400 222.327 385.673 208 368 208Z" fill="url(#paint0_linear)"/>
-  <path d="M272 160H144C126.327 160 112 174.327 112 192V272C112 289.673 126.327 304 144 304H160V224C160 206.327 174.327 192 192 192H272V160Z" fill="url(#paint1_linear)"/>
+  <!-- SITARA Official Civic Seal & Favicon (sitara.biz.id) -->
   <defs>
-    <linearGradient id="paint0_linear" x1="176" y1="208" x2="400" y2="400" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#38BDF8"/>
-      <stop offset="1" stop-color="#3B82F6"/>
+    <!-- Background Gradient -->
+    <radialGradient id="sitara-bg" cx="50%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#24221E"/>
+      <stop offset="100%" stop-color="#12110F"/>
+    </radialGradient>
+
+    <!-- Star Radiant Gold -->
+    <linearGradient id="sitara-gold" x1="120" y1="80" x2="392" y2="432" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="35%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
     </linearGradient>
-    <linearGradient id="paint1_linear" x1="112" y1="160" x2="272" y2="304" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#94A3B8"/>
-      <stop offset="1" stop-color="#475569"/>
+
+    <!-- Emergency Vermilion Accent -->
+    <linearGradient id="sitara-vermilion" x1="200" y1="140" x2="350" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF6B35"/>
+      <stop offset="50%" stop-color="#EA580C"/>
+      <stop offset="100%" stop-color="#9A3412"/>
     </linearGradient>
+
+    <!-- Ivory Architectural Highlight -->
+    <linearGradient id="sitara-ivory" x1="180" y1="120" x2="320" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E7E5E4"/>
+    </linearGradient>
+
+    <!-- Subtle Glow Shadow -->
+    <filter id="sitara-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#EA580C" flood-opacity="0.35"/>
+    </filter>
   </defs>
+
+  <!-- Base Squircle Plinth -->
+  <rect width="512" height="512" rx="112" fill="url(#sitara-bg)"/>
+  <rect x="12" y="12" width="488" height="488" rx="100" stroke="#38342E" stroke-width="3" fill="none"/>
+  <rect x="22" y="22" width="468" height="468" rx="90" stroke="#EA580C" stroke-width="1.5" stroke-opacity="0.3" fill="none"/>
+
+  <!-- Compass / Telemetry Outer Ring -->
+  <circle cx="256" cy="256" r="200" stroke="#3F3931" stroke-width="2" stroke-dasharray="4 8" fill="none"/>
+  <circle cx="256" cy="256" r="176" stroke="#574F43" stroke-width="1.5" fill="none"/>
+
+  <!-- Cardinal Ticks -->
+  <line x1="256" y1="48" x2="256" y2="68" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+  <line x1="256" y1="444" x2="256" y2="464" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+  <line x1="48" y1="256" x2="68" y2="256" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+  <line x1="444" y1="256" x2="464" y2="256" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Diagonal Sub-ticks -->
+  <circle cx="120" cy="120" r="3" fill="#A8A29E"/>
+  <circle cx="392" cy="120" r="3" fill="#A8A29E"/>
+  <circle cx="120" cy="392" r="3" fill="#A8A29E"/>
+  <circle cx="392" cy="392" r="3" fill="#A8A29E"/>
+
+  <!-- Central Crest: Architectural Hexagonal Shield -->
+  <g filter="url(#sitara-glow)">
+    <!-- Outer Shield Contour -->
+    <path d="M256 82 L384 154 V276 C384 350 326 408 256 434 C186 408 128 350 128 276 V154 L256 82 Z" 
+          fill="#1A1815" 
+          stroke="url(#sitara-gold)" 
+          stroke-width="5" 
+          stroke-linejoin="round"/>
+          
+    <!-- Inner Shield Inset Hairline -->
+    <path d="M256 102 L364 164 V268 C364 332 314 384 256 408 C198 384 148 332 148 268 V164 L256 102 Z" 
+          fill="#141310" 
+          stroke="#443D34" 
+          stroke-width="2" 
+          stroke-linejoin="round"/>
+  </g>
+
+  <!-- The 8-Pointed Sitara Star (Guiding Beacon) -->
+  <!-- North Ray -->
+  <polygon points="256,122 266,220 256,232 246,220" fill="url(#sitara-gold)"/>
+  <!-- South Ray -->
+  <polygon points="256,384 266,286 256,274 246,286" fill="url(#sitara-gold)"/>
+  <!-- East Ray -->
+  <polygon points="384,253 286,243 274,253 286,263" fill="url(#sitara-gold)"/>
+  <!-- West Ray -->
+  <polygon points="128,253 226,243 238,253 226,263" fill="url(#sitara-gold)"/>
+
+  <!-- Diagonal Rays -->
+  <polygon points="346,163 275,235 267,243 277,251" fill="#D97706" opacity="0.85"/>
+  <polygon points="166,163 237,235 245,243 235,251" fill="#D97706" opacity="0.85"/>
+  <polygon points="346,343 275,271 267,263 277,255" fill="#D97706" opacity="0.85"/>
+  <polygon points="166,343 237,271 245,263 235,255" fill="#D97706" opacity="0.85"/>
+
+  <!-- The Monogram 'S' & Emergency Beacon Wing (Vector Emblem) -->
+  <!-- Upper Loop of S (Ivory & Gold facet) -->
+  <path d="M298 172 C330 172 344 192 340 216 C336 240 312 254 286 262 L250 274 C228 281 216 290 214 304 C211 322 228 334 254 334 C282 334 306 322 316 312 L328 332 C312 348 284 362 250 362 C206 362 182 338 186 300 C190 268 220 252 248 244 L282 232 C304 225 312 216 314 206 C316 194 306 186 288 186 C264 186 240 198 228 208 L216 188 C234 174 266 172 298 172 Z" 
+        fill="url(#sitara-ivory)"/>
+
+  <!-- Dynamic Emergency Flare Accent (Vermilion Spark on the S curve) -->
+  <path d="M256 220 L274 250 L256 280 L238 250 Z" fill="url(#sitara-vermilion)"/>
+  
+  <!-- Central Radiant Core Eye -->
+  <circle cx="256" cy="250" r="7" fill="#FFFFFF"/>
+  <circle cx="256" cy="250" r="14" stroke="#EA580C" stroke-width="2.5" fill="none"/>
 </svg>

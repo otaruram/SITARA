@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { LogOut, MapPin, UserCheck, ShieldAlert, Sparkles, ChevronDown } from 'lucide-react';
+import SitaraLogo from './SitaraLogo';
 
 export default function Layout() {
   const navigate = useNavigate();
@@ -76,24 +77,9 @@ export default function Layout() {
           {/* Brand Logo & Administrative Seal */}
           <Link 
             to={userRole === 'rt' ? '/rt' : userRole === 'warga' ? '/warga' : '/'} 
-            className="flex items-center gap-3 group focus-visible:ring-2 focus-visible:ring-orange-600 rounded-lg p-1"
+            className="group focus-visible:ring-2 focus-visible:ring-orange-600 rounded-lg p-1"
           >
-            <div className="w-10 h-10 rounded bg-stone-900 text-stone-100 flex items-center justify-center font-serif-display text-2xl font-bold shadow-sm border border-stone-800 group-hover:bg-orange-700 transition-colors">
-              S
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl sm:text-2xl font-serif-display font-bold tracking-tight text-[var(--text-primary)] leading-none">
-                  SITARA
-                </span>
-                <span className="font-mono-code text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded border border-orange-500/30 text-orange-600 bg-orange-500/10">
-                  AI Triage
-                </span>
-              </div>
-              <p className="text-[11px] font-mono-code text-[var(--text-muted)] tracking-tight">
-                Wilayah Tanggap Mandiri Warga & RT
-              </p>
-            </div>
+            <SitaraLogo size="md" variant="horizontal" />
           </Link>
 
           {/* Navigation Items */}
@@ -153,13 +139,16 @@ export default function Layout() {
       {isLandingPage && (
         <footer className="border-t border-hairline bg-[var(--bg-card)] py-12 px-4 sm:px-6 mt-auto transition-colors">
           <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6 text-xs text-[var(--text-muted)]">
-            <div className="space-y-1">
-              <div className="font-serif-display text-base font-bold text-[var(--text-primary)]">
-                SITARA — Sistem Tanggap Darurat & Laporan Warga
+            <div className="flex items-center gap-3.5">
+              <SitaraLogo size="sm" variant="mark" />
+              <div className="space-y-0.5">
+                <div className="font-serif-display text-base font-bold text-[var(--text-primary)]">
+                  SITARA — Sistem Tanggap Darurat & Laporan Warga
+                </div>
+                <p className="font-mono-code text-[11px]">
+                  Dibangun dengan standar integritas material Hallmark. Menjamin responsif, bebas klise AI, dan inklusif untuk seluruh warga.
+                </p>
               </div>
-              <p className="font-mono-code text-[11px]">
-                Dibangun dengan standar integritas material Hallmark. Menjamin responsif, bebas klise AI, dan inklusif untuk seluruh warga.
-              </p>
             </div>
             
             <div className="flex flex-wrap items-center gap-6 font-mono-code text-[11px]">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, ShieldAlert, Loader2, MapPin, ChevronDown, CheckCircle2 } from 'lucide-react';
+import SitaraLogo from '../components/SitaraLogo';
 
 export default function CompleteProfile() {
   const navigate = useNavigate();
@@ -109,6 +110,9 @@ export default function CompleteProfile() {
         
         {/* Title & Seal */}
         <div className="text-center space-y-2 border-b border-hairline pb-5">
+          <div className="flex justify-center pb-1">
+            <SitaraLogo size="lg" variant="mark" />
+          </div>
           <div className="font-mono-code text-xs text-orange-600 font-bold uppercase tracking-wider">
             Registrasi Yurisdiksi
           </div>

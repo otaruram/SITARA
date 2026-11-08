@@ -1,0 +1,55 @@
+<svg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- SITARA Administrative Seal (sitara.biz.id) -->
+  <defs>
+    <path id="seal-text-path-top" d="M 60 200 A 140 140 0 0 1 340 200" />
+    <path id="seal-text-path-bottom" d="M 340 200 A 140 140 0 0 1 60 200" />
+    
+    <linearGradient id="seal-gold" x1="100" y1="50" x2="300" y2="350" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Double Rings -->
+  <circle cx="200" cy="200" r="190" stroke="#1C1917" stroke-width="4" fill="#FAF8F5"/>
+  <circle cx="200" cy="200" r="180" stroke="#1C1917" stroke-width="1.5" fill="none"/>
+  <circle cx="200" cy="200" r="132" stroke="#1C1917" stroke-width="2" fill="none"/>
+  <circle cx="200" cy="200" r="126" stroke="#EA580C" stroke-width="1" stroke-dasharray="3 3" fill="none"/>
+
+  <!-- Circular Outer Text -->
+  <text font-family="'JetBrains Mono', monospace" font-size="12" font-weight="700" letter-spacing="3.5" fill="#1C1917">
+    <textPath href="#seal-text-path-top" startOffset="50%" text-anchor="middle">
+      SISTEM TANGGAP DARURAT SITARA
+    </textPath>
+  </text>
+
+  <text font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700" letter-spacing="3" fill="#EA580C">
+    <textPath href="#seal-text-path-bottom" startOffset="50%" text-anchor="middle">
+      ★ SITARA.BIZ.ID • PROTOKOL RT/RW ★
+    </textPath>
+  </text>
+
+  <!-- Center Shield and Star -->
+  <g transform="translate(100, 100)">
+    <!-- Base Shield -->
+    <path d="M100 24 L152 52 V102 C152 135 128 160 100 170 C72 160 48 135 48 102 V52 L100 24 Z" 
+          fill="#1C1917" 
+          stroke="url(#seal-gold)" 
+          stroke-width="3" 
+          stroke-linejoin="round"/>
+
+    <!-- Star Points -->
+    <polygon points="100,38 104,78 100,84 96,78" fill="url(#seal-gold)"/>
+    <polygon points="100,152 104,112 100,106 96,112" fill="url(#seal-gold)"/>
+    <polygon points="144,95 112,91 106,95 112,99" fill="url(#seal-gold)"/>
+    <polygon points="56,95 88,91 94,95 88,99" fill="url(#seal-gold)"/>
+
+    <!-- Monogram S -->
+    <path d="M116 66 C128 66 134 74 132 84 C130 92 122 98 112 100 L98 106 C89 108 84 112 84 118 C83 125 89 130 99 130 C110 130 120 125 124 121 L129 129 C123 135 112 141 98 141 C81 141 72 131 74 117 C75 104 87 98 98 94 L110 90 C119 87 122 83 123 79 C124 74 120 71 113 71 C104 71 95 76 90 80 L85 72 C92 66 104 66 116 66 Z" 
+          fill="#FFFFFF"/>
+
+    <!-- Center Radiant Vermilion Spark -->
+    <polygon points="100,86 107,96 100,106 93,96" fill="#EA580C"/>
+    <circle cx="100,96" r="3" fill="#FFFFFF"/>
+  </g>
+</svg>

@@ -5,7 +5,7 @@ import {
   ExternalLink, Search, Clock, ChevronLeft, ChevronRight, Filter
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { get100ComplaintsForRT } from '../data/mock100Complaints';
+import { get110ComplaintsForRT } from '../data/mock110Complaints';
 
 export default function DashboardRT() {
   const [reports, setReports] = useState([]);
@@ -39,26 +39,26 @@ export default function DashboardRT() {
           fetchedReports = data.data || [];
         }
       } catch (networkErr) {
-        console.warn("Backend offline or sleeping on Render, loading local 100 reports dataset...", networkErr);
+        console.warn("Backend offline or sleeping on Render, loading local 110 reports dataset...", networkErr);
       }
 
-      // Pastikan setiap RT memiliki 100 laporan yang terdistribusi rata (urgent, sedang, ringan)
-      const standard100 = get100ComplaintsForRT(userRt, userRw, userKelurahan);
+      // Pastikan setiap RT memiliki 110 laporan yang terdistribusi akurat (25 kritis, 60 sedang, 25 ringan)
+      const standard110 = get110ComplaintsForRT(userRt, userRw, userKelurahan);
 
-      if (fetchedReports.length >= 100) {
+      if (fetchedReports.length >= 110) {
         setReports(fetchedReports);
       } else if (fetchedReports.length > 0) {
-        // Gabungkan laporan nyata dari DB dengan sisa data dari 100 laporan standar
+        // Gabungkan laporan nyata dari DB dengan sisa data dari 110 laporan standar
         const existingIds = new Set(fetchedReports.map(r => r.id));
-        const filler = standard100.filter(r => !existingIds.has(r.id)).slice(0, 100 - fetchedReports.length);
+        const filler = standard110.filter(r => !existingIds.has(r.id)).slice(0, 110 - fetchedReports.length);
         setReports([...fetchedReports, ...filler]);
       } else {
-        // Gunakan 100 data laporan kurasi standar untuk RT ini
-        setReports(standard100);
+        // Gunakan 110 data laporan kurasi standar untuk RT ini
+        setReports(standard110);
       }
     } catch (err) {
-      console.error("Gagal memuat aduan, menggunakan fallback 100 laporan:", err);
-      setReports(get100ComplaintsForRT(userRt, userRw, userKelurahan));
+      console.error("Gagal memuat aduan, menggunakan fallback 110 laporan:", err);
+      setReports(get110ComplaintsForRT(userRt, userRw, userKelurahan));
     } finally {
       setLoading(false);
     }
@@ -135,10 +135,10 @@ export default function DashboardRT() {
     ];
 
     const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, `Rekap 100 Data RT ${userRt}`);
+    XLSX.utils.book_append_sheet(workbook, worksheet, `Rekap 110 Data RT ${userRt}`);
 
     const dateStr = new Date().toISOString().slice(0, 10);
-    const fileName = `Rekap_100_Laporan_RT${userRt}_RW${userRw}_${userKelurahan.replace(/\s+/g, '_')}_${dateStr}.xlsx`;
+    const fileName = `Rekap_110_Laporan_RT${userRt}_RW${userRw}_${userKelurahan.replace(/\s+/g, '_')}_${dateStr}.xlsx`;
     XLSX.writeFile(workbook, fileName);
   };
 
@@ -237,7 +237,7 @@ export default function DashboardRT() {
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 font-mono-code text-xs text-orange-600 uppercase font-bold tracking-wider">
             <span className="w-2 h-2 rounded-full bg-orange-600 animate-pulse"></span>
-            <span>Dashboard Komando Wilayah &bull; 100 Rekap Laporan Terdaftar</span>
+            <span>Dashboard Komando Wilayah &bull; 110 Rekap Laporan Terdaftar</span>
           </div>
 
           <h1 className="font-serif-display text-3xl sm:text-4xl text-[var(--text-primary)] font-normal leading-tight">
@@ -254,17 +254,17 @@ export default function DashboardRT() {
           <button 
             onClick={downloadExcel} 
             className="inline-flex items-center gap-2 text-xs font-mono-code font-bold bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2.5 rounded transition-colors shadow-sm cursor-pointer"
-            title="Unduh seluruh 100 data laporan Excel (.xlsx) resmi wilayah ini"
+            title="Unduh seluruh 110 data laporan Excel (.xlsx) resmi wilayah ini"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Ekspor 100 Data (.xlsx)</span>
+            <span>Ekspor 110 Data (.xlsx)</span>
           </button>
 
           <a 
             href="/Dataset_Dummy_Pengaduan_SITARA_100_Data.xlsx" 
             download="Dataset_Dummy_Pengaduan_SITARA_100_Data.xlsx"
             className="inline-flex items-center gap-2 text-xs font-mono-code font-bold bg-stone-900 hover:bg-orange-700 text-white px-4 py-2.5 rounded transition-colors shadow-sm"
-            title="Unduh Berkas 100 Data Proposal STSI4401 Capstone"
+            title="Unduh Berkas 110 Data Proposal STSI4401 Capstone"
           >
             <Download className="w-4 h-4" />
             <span>Format Proposal Capstone</span>
@@ -281,14 +281,14 @@ export default function DashboardRT() {
         </div>
       </div>
 
-      {/* 4 Telemetry Triage Metric Cards (Distribusi Rata 100 Data - Mobile 2x2 Grid) */}
+      {/* 4 Telemetry Triage Metric Cards (Distribusi Akurat 110 Data: 25 Kritis, 60 Menengah, 25 Ringan) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         
         {/* Metric 1: Total */}
         <div className="p-3.5 sm:p-5 rounded border border-hairline bg-[var(--bg-card)] space-y-1 sm:space-y-2">
           <div className="flex items-center justify-between font-mono-code text-[10px] sm:text-xs text-[var(--text-muted)] uppercase tracking-wider">
             <span>Total Laporan</span>
-            <span className="font-bold text-stone-900 hidden sm:inline">100 DATA</span>
+            <span className="font-bold text-stone-900 hidden sm:inline">110 DATA</span>
           </div>
           <div className="font-serif-display text-2xl sm:text-4xl font-bold text-[var(--text-primary)]">
             {totalReports}
@@ -361,7 +361,7 @@ export default function DashboardRT() {
             type="text"
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-            placeholder="Cari laporan dari 100 data (kata kunci: listrik, pohon, sampah, maling, air, nama pelapor)..."
+            placeholder="Cari laporan dari 110 data (kata kunci: listrik, pohon, sampah, maling, air, nama pelapor)..."
             className="w-full pl-10 pr-4 py-2.5 rounded border border-hairline bg-[var(--bg-surface)] text-xs sm:text-sm font-sans focus:border-orange-600 focus:bg-[var(--bg-card)] transition-colors"
           />
           {searchQuery && (
@@ -419,7 +419,7 @@ export default function DashboardRT() {
           <div className="flex items-center justify-between sm:justify-end gap-2 font-mono-code text-xs text-[var(--text-muted)] w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-hairline">
             <span>Tampilkan:</span>
             <div className="flex items-center gap-1">
-              {[10, 25, 50, 100].map(count => (
+              {[10, 25, 50, 110].map(count => (
                 <button
                   key={count}
                   onClick={() => { setItemsPerPage(count); setCurrentPage(1); }}
@@ -439,7 +439,7 @@ export default function DashboardRT() {
         {loading ? (
           <div className="p-16 text-center border border-hairline rounded bg-[var(--bg-card)] space-y-3 font-mono-code">
             <Loader2 className="w-8 h-8 animate-spin mx-auto text-orange-600" />
-            <div className="text-sm text-[var(--text-primary)]">Sinkronisasi 100 Data Laporan Wilayah RT {userRt}...</div>
+            <div className="text-sm text-[var(--text-primary)]">Sinkronisasi 110 Data Laporan Wilayah RT {userRt}...</div>
             <div className="text-xs text-[var(--text-muted)]">Memuat skor AI dan kategori ancaman...</div>
           </div>
         ) : filteredReports.length === 0 ? (

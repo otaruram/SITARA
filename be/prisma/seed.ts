@@ -10,7 +10,7 @@ const citizenNames = [
 ];
 
 async function main() {
-  console.log('Seeding 100 Complaints for SITARA...');
+  console.log('Seeding 110 Complaints for SITARA (25 Kritis, 60 Menengah, 25 Ringan)...');
 
   const rtNumber = '005';
   const rwNumber = '007';
@@ -234,9 +234,10 @@ async function main() {
     }
   ];
 
-  // Generate 100 complaints by cycling and varying templates
+  // Generate 110 complaints matching the exact SITARA distribution:
+  // 25 Kritis (>=80), 60 Menengah (40-79), 25 Ringan (<40) -> Total 110
   let count = 0;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 110; i++) {
     const tpl = complaintTemplates[i % complaintTemplates.length];
     const citizen = createdCitizens[i % createdCitizens.length];
     
@@ -245,14 +246,16 @@ async function main() {
     const month = (i % 3) + 8; // Aug, Sep, Oct
     const dateStr = `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     
-    // Slight score variation to keep realistic distribution
-    let score = tpl.score;
-    if (i >= 60) {
-      score = 15 + ((i * 3) % 24); // 15 - 38
-    } else if (i >= 20) {
-      score = 42 + ((i * 4) % 36); // 42 - 77
+    let score: number;
+    if (i < 25) {
+      // 25 Kritis: Score 80-98
+      score = 80 + ((i * 3) % 19);
+    } else if (i < 85) {
+      // 60 Menengah: Score 40-78
+      score = 40 + ((i * 5) % 39);
     } else {
-      score = 82 + ((i * 2) % 17); // 82 - 98
+      // 25 Ringan: Score 12-38
+      score = 12 + ((i * 3) % 27);
     }
 
     let status = tpl.status;

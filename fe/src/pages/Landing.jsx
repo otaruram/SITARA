@@ -356,7 +356,7 @@ export default function Landing() {
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>Ekspor format Excel (.xlsx) dengan 100 metadata</span>
+                  <span>Ekspor format Excel (.xlsx) dengan 110 metadata</span>
                 </li>
                 <li className="flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
