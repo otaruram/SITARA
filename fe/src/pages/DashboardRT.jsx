@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { get110ComplaintsForRT } from '../data/mock110Complaints';
+import { mergeReportsWith110Baseline } from '../data/triageHelper';
 
 export default function DashboardRT() {
   const [reports, setReports] = useState([]);
@@ -29,6 +30,9 @@ export default function DashboardRT() {
       const token = localStorage.getItem('token');
       const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
       
+      // Ambil laporan yang baru saja dikirim oleh warga di browser ini
+      const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+
       let fetchedReports = [];
       try {
         const res = await fetch(`${apiUrl}/api/complaints`, {
@@ -42,23 +46,14 @@ export default function DashboardRT() {
         console.warn("Backend offline or sleeping on Render, loading local 110 reports dataset...", networkErr);
       }
 
-      // Pastikan setiap RT memiliki 110 laporan yang terdistribusi akurat (25 kritis, 60 sedang, 25 ringan)
-      const standard110 = get110ComplaintsForRT(userRt, userRw, userKelurahan);
-
-      if (fetchedReports.length >= 110) {
-        setReports(fetchedReports);
-      } else if (fetchedReports.length > 0) {
-        // Gabungkan laporan nyata dari DB dengan sisa data dari 110 laporan standar
-        const existingIds = new Set(fetchedReports.map(r => r.id));
-        const filler = standard110.filter(r => !existingIds.has(r.id)).slice(0, 110 - fetchedReports.length);
-        setReports([...fetchedReports, ...filler]);
-      } else {
-        // Gunakan 110 data laporan kurasi standar untuk RT ini
-        setReports(standard110);
-      }
+      // Gabungkan laporan real warga dengan baseline 110 dataset resmi
+      // Menjamin distribusi tetap presisi: 25 Kritis, 60 Menengah, 25 Ringan (Total 110)
+      const merged = mergeReportsWith110Baseline(fetchedReports, localCitizenSubmissions, userRt, userRw, userKelurahan);
+      setReports(merged);
     } catch (err) {
       console.error("Gagal memuat aduan, menggunakan fallback 110 laporan:", err);
-      setReports(get110ComplaintsForRT(userRt, userRw, userKelurahan));
+      const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+      setReports(mergeReportsWith110Baseline([], localCitizenSubmissions, userRt, userRw, userKelurahan));
     } finally {
       setLoading(false);
     }
@@ -73,6 +68,11 @@ export default function DashboardRT() {
       const token = localStorage.getItem('token');
       const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
       
+      // Update local storage if it's a citizen submission
+      const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+      const updatedLocal = localCitizenSubmissions.map(r => r.id === id ? { ...r, status: newStatus } : r);
+      localStorage.setItem('sitara_citizen_submissions', JSON.stringify(updatedLocal));
+
       // Kirim pembaruan ke backend jika terhubung
       fetch(`${apiUrl}/api/complaints/${id}/status`, {
         method: 'PATCH',
@@ -474,6 +474,11 @@ export default function DashboardRT() {
                       <span className="font-mono-code text-xs font-bold bg-stone-900 text-stone-200 px-2 py-0.5 rounded">
                         #{itemNumber}
                       </span>
+                      {report.isCitizenReport && (
+                        <span className="font-mono-code text-[10px] font-bold bg-orange-600 text-white px-2 py-0.5 rounded shadow-sm animate-pulse">
+                          ★ DARI WARGA
+                        </span>
+                      )}
                       {getScoreBadge(report.score)}
                       {getStatusBadge(report.status)}
                       <span className="font-mono-code text-[11px] px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-hairline text-[var(--text-muted)]">

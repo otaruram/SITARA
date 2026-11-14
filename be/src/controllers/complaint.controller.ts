@@ -115,21 +115,24 @@ export const getComplaints = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    // Hanya tampilkan laporan dari warga di wilayah RT yang sama
+    // Match by RT (both with leading zero e.g. "005" and without e.g. "5")
+    const rtNorm = rtUser.rt ? rtUser.rt.replace(/^0+/, '') : '5';
+    const rtPadded = rtNorm.padStart(3, '0');
+
+    // Tampilkan laporan dari warga di wilayah RT yang sama
     const complaints = await prisma.complaint.findMany({
       where: {
         user: {
-          rt: rtUser.rt,
-          rw: rtUser.rw,
-          kelurahan: rtUser.kelurahan,
-          kecamatan: rtUser.kecamatan,
+          rt: { in: [rtUser.rt, rtNorm, rtPadded] },
+          ...(rtUser.rw ? { rw: rtUser.rw } : {}),
+          ...(rtUser.kelurahan ? { kelurahan: { equals: rtUser.kelurahan, mode: 'insensitive' } } : {})
         }
       },
       include: {
         user: { select: { name: true, email: true, rt: true, rw: true } }
       },
       orderBy: {
-        score: 'desc'
+        createdAt: 'desc'
       }
     });
 
