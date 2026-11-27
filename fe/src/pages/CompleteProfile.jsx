@@ -2,6 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, ShieldAlert, Loader2, MapPin, ChevronDown, CheckCircle2 } from 'lucide-react';
 import SitaraLogo from '../components/SitaraLogo';
+import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout } from '../lib/appCache';
+
+const DEFAULT_FALLBACK_LOCATIONS = [
+  { rt: '005', rw: '007', kelurahan: 'Kebon Kelapa', kecamatan: 'Bogor Tengah', kota: 'KOTA BOGOR' }
+];
 
 export default function CompleteProfile() {
   const navigate = useNavigate();
@@ -15,24 +20,35 @@ export default function CompleteProfile() {
   const [kecamatan, setKecamatan] = useState('');
   const [kota, setKota] = useState('KOTA BOGOR');
   
-  // Untuk dropdown Warga
-  const [locations, setLocations] = useState([]);
+  // Untuk dropdown Warga (diinisialisasi langsung dari cache)
+  const [locations, setLocations] = useState(() => {
+    const cached = getCachedData('locations_list');
+    return cached?.data?.length ? cached.data : DEFAULT_FALLBACK_LOCATIONS;
+  });
   const [selectedLocation, setSelectedLocation] = useState('');
   
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Ambil daftar wilayah yang sudah didaftarkan oleh RT
+  // Ambil daftar wilayah dengan Cache-First (TTL 1 jam)
   useEffect(() => {
     const fetchLocations = async () => {
+      const cached = getCachedData('locations_list');
+      if (cached && !cached.expired && cached.data?.length) {
+        setLocations(cached.data);
+        return;
+      }
       try {
-        const res = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth/locations`);
+        const res = await fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth/locations`, {}, 4500);
         const data = await res.json();
-        if (res.ok) {
-          setLocations(data.data || []);
+        if (res.ok && data.data?.length) {
+          setLocations(data.data);
+          setCachedData('locations_list', data.data, 60 * 60 * 1000);
+        } else {
+          setCachedData('locations_list', DEFAULT_FALLBACK_LOCATIONS, 30 * 60 * 1000);
         }
-      } catch (err) {
-        console.error('Gagal mengambil data wilayah:', err);
+      } catch {
+        setCachedData('locations_list', DEFAULT_FALLBACK_LOCATIONS, 30 * 60 * 1000);
       }
     };
     fetchLocations();
@@ -82,7 +98,7 @@ export default function CompleteProfile() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Gagal menyimpan profil');
 
-      // Simpan data ke localStorage
+      // Simpan data ke localStorage & cache profil 24 jam
       localStorage.setItem('role', data.user.role.toLowerCase());
       localStorage.setItem('name', data.user.name);
       localStorage.setItem('rt', data.user.rt);
@@ -90,6 +106,12 @@ export default function CompleteProfile() {
       localStorage.setItem('kelurahan', data.user.kelurahan);
       localStorage.setItem('kecamatan', data.user.kecamatan);
       localStorage.setItem('kota', data.user.kota || kota);
+      if (data.user.email) {
+        setCachedData(`user_profile_${data.user.email}`, { profileComplete: true, user: data.user }, 24 * 60 * 60 * 1000);
+      }
+      if (data.user.role === 'RT') {
+        invalidateCachedData('locations_list');
+      }
 
       // Arahkan ke dashboard
       if (data.user.role === 'RT') {

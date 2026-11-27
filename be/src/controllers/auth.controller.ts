@@ -1,7 +1,10 @@
 import { Request, Response } from 'express';
-import { supabase } from '../config/supabase';
 import { prisma } from '../prisma';
 import { AuthRequest } from '../middlewares/auth.middleware';
+import { appCache } from '../services/cache.service';
+
+const PROFILE_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const LOCATIONS_CACHE_TTL_MS = 60 * 60 * 1000; // 60 minutes
 
 // Cek apakah user sudah punya profil lengkap (sudah isi wilayah)
 export const checkProfile = async (req: AuthRequest, res: Response): Promise<void> => {
@@ -12,11 +15,17 @@ export const checkProfile = async (req: AuthRequest, res: Response): Promise<voi
       return;
     }
 
+    const cacheKey = `profile:${userId}`;
+    const cached = appCache.get<any>(cacheKey);
+    if (cached) {
+      res.json(cached);
+      return;
+    }
+
     let user = await prisma.user.findUnique({ where: { id: userId } });
     if (!user && req.user?.email) {
       user = await prisma.user.findUnique({ where: { email: req.user.email } });
       if (user) {
-        // Update ID back to sync
         await prisma.user.update({
           where: { email: req.user.email },
           data: { id: userId }
@@ -26,12 +35,11 @@ export const checkProfile = async (req: AuthRequest, res: Response): Promise<voi
     }
 
     if (!user) {
-      // User ada di Supabase tapi belum di Prisma → perlu complete profile
       res.json({ profileComplete: false, user: null });
       return;
     }
 
-    res.json({ 
+    const payload = { 
       profileComplete: true, 
       user: {
         id: user.id,
@@ -44,7 +52,10 @@ export const checkProfile = async (req: AuthRequest, res: Response): Promise<voi
         kecamatan: user.kecamatan,
         kota: user.kota || "KOTA BOGOR",
       }
-    });
+    };
+
+    appCache.set(cacheKey, payload, PROFILE_CACHE_TTL_MS);
+    res.json(payload);
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Gagal memeriksa profil", error });
@@ -112,6 +123,13 @@ export const completeProfile = async (req: AuthRequest, res: Response): Promise<
       }
     });
 
+    // Invalidate auth & profile caches; if RT, invalidate locations cache too
+    appCache.del(`profile:${userId}`);
+    appCache.delByPrefix('auth_token:');
+    if (role === 'RT') {
+      appCache.del('locations:all');
+    }
+
     res.json({ 
       message: "Profil berhasil dilengkapi!", 
       user 
@@ -123,10 +141,16 @@ export const completeProfile = async (req: AuthRequest, res: Response): Promise<
 };
 
 // Ambil daftar wilayah yang sudah didaftarkan oleh Pengurus RT
-// Untuk digunakan dropdown oleh Warga
+// Untuk digunakan dropdown oleh Warga (Cached 60 menit)
 export const getLocations = async (req: Request, res: Response): Promise<void> => {
   try {
-    // Ambil semua kombinasi wilayah unik dari user yang ber-role RT
+    const cached = appCache.get<any>('locations:all');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json({ data: cached, cached: true });
+      return;
+    }
+
     const rtUsers = await prisma.user.findMany({
       where: { role: 'RT' },
       select: {
@@ -139,7 +163,9 @@ export const getLocations = async (req: Request, res: Response): Promise<void> =
       distinct: ['rt', 'rw', 'kelurahan', 'kecamatan', 'kota'],
     });
 
-    res.json({ data: rtUsers });
+    appCache.set('locations:all', rtUsers, LOCATIONS_CACHE_TTL_MS);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({ data: rtUsers, cached: false });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Gagal mengambil data wilayah", error });

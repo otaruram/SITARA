@@ -36,13 +36,13 @@ app.use((req, res, next) => {
 // Routes
 app.use('/api', routes);
 
-// Health check endpoints (Lightweight ping targets for Render keep-alive)
+// Health check endpoints (Passive status check — auto-ping disabled)
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', uptime: process.uptime(), timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', mode: 'cache-first', uptime: process.uptime(), timestamp: new Date().toISOString() });
 });
 
 app.get('/api/health', (req, res) => {
-  res.status(200).json({ status: 'ok', uptime: process.uptime(), timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', mode: 'cache-first', uptime: process.uptime(), timestamp: new Date().toISOString() });
 });
 
 // Error handling middleware

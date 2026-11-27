@@ -23,7 +23,10 @@ export default function Layout() {
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    localStorage.clear();
+    // Hapus sesi autentikasi saja tanpa menghapus cache aplikasi & laporan warga lokal
+    ['token', 'role', 'email', 'name', 'rt', 'rw', 'kelurahan', 'kecamatan', 'kota'].forEach((k) =>
+      localStorage.removeItem(k)
+    );
     navigate('/');
   };
 

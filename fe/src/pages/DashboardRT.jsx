@@ -7,10 +7,24 @@ import {
 import * as XLSX from 'xlsx';
 import { get110ComplaintsForRT } from '../data/mock110Complaints';
 import { mergeReportsWith110Baseline } from '../data/triageHelper';
+import { getCachedData, setCachedData, fetchWithTimeout } from '../lib/appCache';
 
 export default function DashboardRT() {
-  const [reports, setReports] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const userRt = localStorage.getItem('rt') || '005';
+  const userRw = localStorage.getItem('rw') || '007';
+  const userKelurahan = localStorage.getItem('kelurahan') || 'Kebon Kelapa';
+  const userKota = localStorage.getItem('kota') || 'KOTA BOGOR';
+  const userName = localStorage.getItem('name') || 'Anen';
+
+  const rtCacheKey = `rt_reports_${userRt}_${userRw}`;
+
+  // Load initial state immediately from cache + local store (0ms, zero network hit)
+  const [reports, setReports] = useState(() => {
+    const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+    const cached = getCachedData(rtCacheKey);
+    return mergeReportsWith110Baseline(cached?.data || [], localCitizenSubmissions, userRt, userRw, userKelurahan);
+  });
+  const [loading, setLoading] = useState(false);
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'critical' | 'medium' | 'low' | 'process' | 'pending' | 'done'
   const [searchQuery, setSearchQuery] = useState('');
   
@@ -18,49 +32,54 @@ export default function DashboardRT() {
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(25);
 
-  const userRt = localStorage.getItem('rt') || '005';
-  const userRw = localStorage.getItem('rw') || '007';
-  const userKelurahan = localStorage.getItem('kelurahan') || 'Kebon Kelapa';
-  const userKota = localStorage.getItem('kota') || 'KOTA BOGOR';
-  const userName = localStorage.getItem('name') || 'Anen';
+  const fetchComplaints = async (forceOrEvent = false) => {
+    const forceRefresh = forceOrEvent === true || Boolean(forceOrEvent && typeof forceOrEvent === 'object' && 'nativeEvent' in forceOrEvent);
+    const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+    const cached = getCachedData(rtCacheKey);
 
-  const fetchComplaints = async () => {
-    setLoading(true);
+    // Cache-First: jika cache masih valid & bukan klik tombol Segarkan manual, gunakan cache tanpa hit server!
+    if (!forceRefresh && cached && !cached.expired) {
+      setReports(mergeReportsWith110Baseline(cached.data, localCitizenSubmissions, userRt, userRw, userKelurahan));
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setCachedData(rtCacheKey, [], 60 * 60 * 1000);
+      setReports(mergeReportsWith110Baseline([], localCitizenSubmissions, userRt, userRw, userKelurahan));
+      return;
+    }
+
+    if (forceRefresh) setLoading(true);
     try {
-      const token = localStorage.getItem('token');
       const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
-      
-      // Ambil laporan yang baru saja dikirim oleh warga di browser ini
-      const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
-
-      let fetchedReports = [];
+      let fetchedReports = cached?.data || [];
       try {
-        const res = await fetch(`${apiUrl}/api/complaints`, {
+        const res = await fetchWithTimeout(`${apiUrl}/api/complaints`, {
           headers: { 'Authorization': `Bearer ${token}` }
-        });
+        }, 4500);
         if (res.ok) {
           const data = await res.json();
           fetchedReports = data.data || [];
+          setCachedData(rtCacheKey, fetchedReports, 60 * 60 * 1000); // Cache 1 jam
+        } else {
+          // Simpan cache agar tidak mengulang hit terus-menerus
+          setCachedData(rtCacheKey, fetchedReports, 30 * 60 * 1000);
         }
-      } catch (networkErr) {
-        console.warn("Backend offline or sleeping on Render, loading local 110 reports dataset...", networkErr);
+      } catch {
+        // Backend tidur/offline → simpan status cache selama 30 menit agar tidak hit berulang
+        setCachedData(rtCacheKey, fetchedReports, 30 * 60 * 1000);
       }
 
-      // Gabungkan laporan real warga dengan baseline 110 dataset resmi
-      // Menjamin distribusi tetap presisi: 25 Kritis, 60 Menengah, 25 Ringan (Total 110)
       const merged = mergeReportsWith110Baseline(fetchedReports, localCitizenSubmissions, userRt, userRw, userKelurahan);
       setReports(merged);
-    } catch (err) {
-      console.error("Gagal memuat aduan, menggunakan fallback 110 laporan:", err);
-      const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
-      setReports(mergeReportsWith110Baseline([], localCitizenSubmissions, userRt, userRw, userKelurahan));
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchComplaints();
+    fetchComplaints(false);
   }, [userRt, userRw, userKelurahan]);
 
   const updateStatus = async (id, newStatus) => {
@@ -68,23 +87,35 @@ export default function DashboardRT() {
       const token = localStorage.getItem('token');
       const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
       
-      // Update local storage if it's a citizen submission
+      // Update local citizen submissions cache
       const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
       const updatedLocal = localCitizenSubmissions.map(r => r.id === id ? { ...r, status: newStatus } : r);
       localStorage.setItem('sitara_citizen_submissions', JSON.stringify(updatedLocal));
 
-      // Kirim pembaruan ke backend jika terhubung
-      fetch(`${apiUrl}/api/complaints/${id}/status`, {
-        method: 'PATCH',
-        headers: { 
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ status: newStatus })
-      }).catch(e => console.log("Offline mode status update:", e));
+      // Update RT server cache locally so navigation preserves state without re-hitting API
+      const cached = getCachedData(rtCacheKey);
+      if (cached?.data) {
+        setCachedData(
+          rtCacheKey,
+          cached.data.map(r => r.id === id ? { ...r, status: newStatus } : r),
+          60 * 60 * 1000
+        );
+      }
 
       // Optimistic state update langsung di UI
       setReports(prev => prev.map(r => r.id === id ? { ...r, status: newStatus } : r));
+
+      // Background sync hanya jika memiliki token & bukan ID dummy lokal
+      if (token && !String(id).startsWith('LAP-RT') && !String(id).startsWith('LAP-WARGA-')) {
+        fetchWithTimeout(`${apiUrl}/api/complaints/${id}/status`, {
+          method: 'PATCH',
+          headers: { 
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ status: newStatus })
+        }, 4500).catch(() => {});
+      }
     } catch (err) {
       console.error("Gagal update status", err);
     }

@@ -1,0 +1,67 @@
+/**
+ * SITARA Client-Side Cache-First Utility
+ * Prevents redundant API / LLM / system hits across page mounts and navigations.
+ */
+
+const CACHE_PREFIX = 'sitara_cache_v1:';
+export const DEFAULT_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+export function getCachedData(key) {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
+      return { data: parsed.data, expired: true };
+    }
+    return { data: parsed.data, expired: false };
+  } catch {
+    return null;
+  }
+}
+
+export function setCachedData(key, data, ttlMs = DEFAULT_TTL_MS) {
+  try {
+    localStorage.setItem(
+      CACHE_PREFIX + key,
+      JSON.stringify({
+        data,
+        cachedAt: Date.now(),
+        expiresAt: Date.now() + ttlMs,
+      })
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function invalidateCachedData(keyPrefix = '') {
+  try {
+    const fullPrefix = CACHE_PREFIX + keyPrefix;
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(fullPrefix)) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+/**
+ * Fetch wrapper with fast timeout so a sleeping backend never blocks the UI.
+ */
+export async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+

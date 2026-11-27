@@ -2,9 +2,11 @@ import { Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../prisma';
 import { analyzeComplaint } from '../services/ai.service';
-import { uploadFile } from '../services/upload.service';
 import { AuthRequest } from '../middlewares/auth.middleware';
 import { supabase } from '../config/supabase';
+import { appCache } from '../services/cache.service';
+
+const COMPLAINTS_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
 // Validasi Zod untuk pembuatan laporan
 const complaintSchema = z.object({
@@ -83,6 +85,10 @@ export const submitComplaint = async (req: AuthRequest, res: Response): Promise<
       }
     });
 
+    // Invalidate complaint caches on new submission
+    appCache.del(`complaints_my:${userId}`);
+    appCache.delByPrefix('complaints_rt:');
+
     res.status(201).json({
       message: "Pengaduan berhasil dikirim dan dianalisis",
       data: complaint
@@ -96,11 +102,20 @@ export const submitComplaint = async (req: AuthRequest, res: Response): Promise<
 export const getMyComplaints = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user?.id;
+    const cacheKey = `complaints_my:${userId}`;
+    const cached = appCache.get<any[]>(cacheKey);
+    if (cached) {
+      res.json({ data: cached, cached: true });
+      return;
+    }
+
     const complaints = await prisma.complaint.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' }
     });
-    res.json({ data: complaints });
+
+    appCache.set(cacheKey, complaints, COMPLAINTS_CACHE_TTL_MS);
+    res.json({ data: complaints, cached: false });
   } catch (error) {
     res.status(500).json({ message: "Gagal mengambil riwayat pengaduan Anda", error });
   }
@@ -108,18 +123,29 @@ export const getMyComplaints = async (req: AuthRequest, res: Response): Promise<
 
 export const getComplaints = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    // Ambil data wilayah dari user RT yang sedang login
-    const rtUser = await prisma.user.findUnique({ where: { id: req.user!.id } });
+    const userId = req.user!.id;
+    const rtProfileKey = `rt_user:${userId}`;
+    let rtUser = appCache.get<any>(rtProfileKey);
+    if (!rtUser) {
+      rtUser = await prisma.user.findUnique({ where: { id: userId } });
+      if (rtUser) appCache.set(rtProfileKey, rtUser, 30 * 60 * 1000);
+    }
+
     if (!rtUser) {
       res.status(401).json({ message: "User tidak ditemukan" });
       return;
     }
 
-    // Match by RT (both with leading zero e.g. "005" and without e.g. "5")
     const rtNorm = rtUser.rt ? rtUser.rt.replace(/^0+/, '') : '5';
     const rtPadded = rtNorm.padStart(3, '0');
+    const rtCacheKey = `complaints_rt:${rtPadded}:${rtUser.rw || ''}:${(rtUser.kelurahan || '').toLowerCase()}`;
 
-    // Tampilkan laporan dari warga di wilayah RT yang sama
+    const cachedComplaints = appCache.get<any[]>(rtCacheKey);
+    if (cachedComplaints) {
+      res.json({ data: cachedComplaints, cached: true });
+      return;
+    }
+
     const complaints = await prisma.complaint.findMany({
       where: {
         user: {
@@ -136,7 +162,8 @@ export const getComplaints = async (req: AuthRequest, res: Response): Promise<vo
       }
     });
 
-    res.json({ data: complaints });
+    appCache.set(rtCacheKey, complaints, COMPLAINTS_CACHE_TTL_MS);
+    res.json({ data: complaints, cached: false });
   } catch (error) {
     res.status(500).json({ message: "Gagal mengambil data pengaduan", error });
   }
@@ -156,6 +183,9 @@ export const updateComplaintStatus = async (req: AuthRequest, res: Response): Pr
       where: { id: String(id) },
       data: { status }
     });
+
+    appCache.del(`complaints_my:${complaint.userId}`);
+    appCache.delByPrefix('complaints_rt:');
 
     res.json({ message: "Status pengaduan berhasil diperbarui", data: complaint });
   } catch (error) {
@@ -195,6 +225,9 @@ export const deleteComplaint = async (req: AuthRequest, res: Response): Promise<
     await prisma.complaint.delete({
       where: { id: String(id) }
     });
+
+    appCache.del(`complaints_my:${userId}`);
+    appCache.delByPrefix('complaints_rt:');
 
     res.json({ message: "Laporan berhasil dibatalkan" });
   } catch (error) {

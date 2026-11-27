@@ -1,11 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, X, Paperclip, Loader2, MapPin, Send, RefreshCw, AlertCircle, CheckCircle2, Clock, Trash2 } from 'lucide-react';
 import { calculateCivicTriage } from '../data/triageHelper';
+import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout } from '../lib/appCache';
 
 export default function DashboardWarga() {
+  const userEmailKey = localStorage.getItem('email') || 'default_warga';
+  const myCacheKey = `my_reports_${userEmailKey}`;
+
   const [showForm, setShowForm] = useState(false);
-  const [reports, setReports] = useState([]);
-  const [loadingData, setLoadingData] = useState(true);
+  const [reports, setReports] = useState(() => {
+    const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+    const cached = getCachedData(myCacheKey);
+    const serverReports = cached?.data || [];
+    const existingIds = new Set(serverReports.map(r => r.id));
+    return [...localSubmissions.filter(r => !existingIds.has(r.id)), ...serverReports];
+  });
+  const [loadingData, setLoadingData] = useState(false);
   
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
@@ -20,40 +30,52 @@ export default function DashboardWarga() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const fetchMyComplaints = async () => {
-    setLoadingData(true);
-    try {
-      const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
-      let serverReports = [];
+  const fetchMyComplaints = async (forceOrEvent = false) => {
+    const forceRefresh = forceOrEvent === true || Boolean(forceOrEvent && typeof forceOrEvent === 'object' && 'nativeEvent' in forceOrEvent);
+    const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+    const cached = getCachedData(myCacheKey);
 
+    // Gunakan cache lokal jika masih segar & bukan refresh manual
+    if (!forceRefresh && cached && !cached.expired) {
+      const existingIds = new Set((cached.data || []).map(r => r.id));
+      setReports([...localSubmissions.filter(r => !existingIds.has(r.id)), ...(cached.data || [])]);
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setCachedData(myCacheKey, [], 60 * 60 * 1000);
+      setReports(localSubmissions);
+      return;
+    }
+
+    if (forceRefresh) setLoadingData(true);
+    try {
+      let serverReports = cached?.data || [];
       try {
-        const token = localStorage.getItem('token');
-        const res = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints/my`, {
+        const res = await fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints/my`, {
           headers: { 'Authorization': `Bearer ${token}` }
-        });
+        }, 4500);
         if (res.ok) {
           const data = await res.json();
           serverReports = data.data || [];
+          setCachedData(myCacheKey, serverReports, 60 * 60 * 1000);
+        } else {
+          setCachedData(myCacheKey, serverReports, 30 * 60 * 1000);
         }
-      } catch (netErr) {
-        console.warn("Backend offline or sleeping, using local submissions store:", netErr);
+      } catch {
+        setCachedData(myCacheKey, serverReports, 30 * 60 * 1000);
       }
 
       const existingIds = new Set(serverReports.map(r => r.id));
-      const combined = [
-        ...localSubmissions.filter(r => !existingIds.has(r.id)),
-        ...serverReports
-      ];
-      setReports(combined);
-    } catch (err) {
-      console.error(err);
+      setReports([...localSubmissions.filter(r => !existingIds.has(r.id)), ...serverReports]);
     } finally {
       setLoadingData(false);
     }
   };
 
   useEffect(() => {
-    fetchMyComplaints();
+    fetchMyComplaints(false);
   }, []);
 
   const handleGetLocation = () => {
@@ -68,11 +90,20 @@ export default function DashboardWarga() {
         const lng = position.coords.longitude;
         setLatitude(lat);
         setLongitude(lng);
+        const geoKey = `geo_${lat.toFixed(3)}_${lng.toFixed(3)}`;
+        const cachedGeo = getCachedData(geoKey);
+        if (cachedGeo && !cachedGeo.expired) {
+          setLocationName(cachedGeo.data);
+          setGettingLocation(false);
+          return;
+        }
         try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+          const res = await fetchWithTimeout(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`, {}, 4000);
           const data = await res.json();
-          setLocationName(data.display_name || 'Lokasi berhasil didapatkan');
-        } catch (error) {
+          const displayName = data.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+          setLocationName(displayName);
+          setCachedData(geoKey, displayName, 7 * 24 * 60 * 60 * 1000); // Cache 7 hari
+        } catch {
           setLocationName(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
         }
         setGettingLocation(false);
@@ -124,13 +155,13 @@ export default function DashboardWarga() {
         }
       };
 
-      // 2. Persist to localStorage immediately for instant cross-tab / cross-role visibility
+      // 2. Persist to localStorage & cache immediately for instant cross-tab / cross-role visibility
       const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
       localStorage.setItem('sitara_citizen_submissions', JSON.stringify([newSubmission, ...localSubmissions]));
       setReports(prev => [newSubmission, ...prev.filter(r => r.id !== newSubmission.id)]);
 
-      // 3. Attempt server sync in the background
-      try {
+      // 3. Non-blocking background sync (tidak menghambat UI jika server sedang tidur)
+      if (token) {
         const formData = new FormData();
         formData.append('title', title);
         formData.append('description', desc);
@@ -139,20 +170,19 @@ export default function DashboardWarga() {
         if (latitude) formData.append('latitude', latitude);
         if (longitude) formData.append('longitude', longitude);
 
-        const res = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints`, {
+        fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints`, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` },
           body: formData
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.data?.id) {
-            // Update local ID with server ID if available
-            newSubmission.id = data.data.id;
-          }
-        }
-      } catch (serverErr) {
-        console.warn("Server sync will retry when backend is reachable:", serverErr);
+        }, 5000)
+          .then(res => (res.ok ? res.json() : null))
+          .then(data => {
+            if (data?.data?.id) {
+              invalidateCachedData('rt_reports_');
+              invalidateCachedData('my_reports_');
+            }
+          })
+          .catch(() => {});
       }
 
       setTitle('');
@@ -173,21 +203,23 @@ export default function DashboardWarga() {
   const handleCancel = async (id) => {
     if (!window.confirm("Yakin ingin membatalkan laporan pengaduan ini?")) return;
     try {
-      // Remove from localStorage
+      // Remove from localStorage & cache
       const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
       const updatedLocal = localSubmissions.filter(r => r.id !== id);
       localStorage.setItem('sitara_citizen_submissions', JSON.stringify(updatedLocal));
+      const cached = getCachedData(myCacheKey);
+      if (cached?.data) {
+        setCachedData(myCacheKey, cached.data.filter(r => r.id !== id), 60 * 60 * 1000);
+      }
       setReports(prev => prev.filter(r => r.id !== id));
 
-      // Attempt server delete
-      try {
-        const token = localStorage.getItem('token');
-        await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints/${id}`, {
+      // Non-blocking server delete only if server ID
+      const token = localStorage.getItem('token');
+      if (token && !String(id).startsWith('LAP-WARGA-')) {
+        fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints/${id}`, {
           method: 'DELETE',
           headers: { 'Authorization': `Bearer ${token}` }
-        });
-      } catch (e) {
-        console.warn("Server delete bypassed:", e);
+        }, 4500).catch(() => {});
       }
     } catch (err) {
       alert(err.message);
