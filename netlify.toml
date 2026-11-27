@@ -1,5 +1,5 @@
 [build]
-  command = "npm --prefix be install --include=dev && npm --prefix be run build && npm --prefix fe install && npm --prefix fe run build"
+  command = "npm --prefix be install --include=dev && npm --prefix be run build && mkdir -p node_modules && cp -r be/node_modules/.prisma be/node_modules/@prisma node_modules/ && npm --prefix fe install && npm --prefix fe run build"
   publish = "fe/dist"
   functions = "be/netlify/functions"
 
@@ -9,10 +9,9 @@
 [functions]
   node_bundler = "esbuild"
   external_node_modules = ["@prisma/client", ".prisma/client"]
-  included_files = ["be/node_modules/.prisma/**", "be/node_modules/@prisma/**", "be/prisma/schema.prisma"]
+  included_files = ["node_modules/.prisma/**", "node_modules/@prisma/**", "be/node_modules/.prisma/**", "be/node_modules/@prisma/**", "be/prisma/schema.prisma"]
 
 [[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200
-
