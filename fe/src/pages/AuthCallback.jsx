@@ -29,23 +29,20 @@ function applyUserSessionAndRedirect(token, u, profileCacheKey, navigate) {
   localStorage.setItem('kelurahan', u.kelurahan);
   localStorage.setItem('kecamatan', u.kecamatan || '-');
   localStorage.setItem('kota', u.kota || 'KOTA BOGOR');
-  navigate(String(u.role).toUpperCase() === 'RT' ? '/rt' : '/warga');
+  navigate(String(u.role).toUpperCase() === 'RT' ? '/rt' : '/warga', { replace: true });
 }
 
 export default function AuthCallback() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const handleCallback = async () => {
-      try {
-        const { data: { session }, error } = await supabase.auth.getSession();
-        
-        if (error || !session) {
-          console.error('Auth callback error:', error);
-          navigate('/auth');
-          return;
-        }
+    let handled = false;
 
+    const processSession = async (session) => {
+      if (handled || !session) return;
+      handled = true;
+
+      try {
         const token = session.access_token;
         const sessionEmail = (session.user.email || '').toLowerCase();
         const profileCacheKey = `user_profile_${sessionEmail}`;
@@ -57,7 +54,7 @@ export default function AuthCallback() {
           return;
         }
 
-        // 2. Cek Supabase user_metadata jika profil pernah disimpan langsung di Supabase Auth
+        // 2. Cek Supabase user_metadata
         const meta = session.user.user_metadata || {};
         if (meta.sitara_role && meta.sitara_rt && meta.sitara_rw && meta.sitara_kelurahan) {
           const metaUser = {
@@ -75,23 +72,7 @@ export default function AuthCallback() {
           return;
         }
 
-        // 3. Coba cek API backend dengan timeout cepat (opsional, tidak pernah memblokir login)
-        try {
-          const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/auth/profile`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-          }, 3500);
-          if (res.ok) {
-            const data = await res.json();
-            if (data?.profileComplete && data.user) {
-              applyUserSessionAndRedirect(token, data.user, profileCacheKey, navigate);
-              return;
-            }
-          }
-        } catch {
-          // Abaikan bila backend sedang tidak aktif — lanjut ke fallback profil lokal
-        }
-
-        // 4. Cek daftar profil akun yang sudah terdaftar sebelumnya
+        // 3. Cek daftar profil akun yang sudah terdaftar (instan 0ms)
         if (KNOWN_REGISTERED_PROFILES[sessionEmail]) {
           const known = KNOWN_REGISTERED_PROFILES[sessionEmail];
           applyUserSessionAndRedirect(
@@ -108,18 +89,58 @@ export default function AuthCallback() {
           return;
         }
 
-        // 5. Akun Google baru → arahkan mulus ke halaman Lengkapi Profil Wilayah
+        // 4. Cek API backend dengan timeout singkat (opsional)
+        try {
+          const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/auth/profile`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          }, 3000);
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.profileComplete && data.user) {
+              applyUserSessionAndRedirect(token, data.user, profileCacheKey, navigate);
+              return;
+            }
+          }
+        } catch {
+          // Lanjut ke halaman lengkapi profil bila backend belum terhubung
+        }
+
+        // 5. Akun Google baru → arahkan ke halaman Lengkapi Profil Wilayah
         localStorage.setItem('token', token);
         localStorage.setItem('email', sessionEmail);
         localStorage.setItem('name', meta.full_name || sessionEmail.split('@')[0]);
-        navigate('/complete-profile');
+        navigate('/complete-profile', { replace: true });
       } catch (err) {
         console.error('Callback processing error:', err);
-        navigate('/auth');
+        navigate('/auth', { replace: true });
       }
     };
 
-    handleCallback();
+    // Dengarkan event perubahan auth Supabase (menangani hash #access_token / ?code secara reaktif)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        processSession(session);
+      }
+    });
+
+    // Cek juga session yang sudah siap saat ini
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        processSession(session);
+      }
+    });
+
+    // Fallback timeout jika tidak ada sesi sama sekali setelah 5 detik
+    const fallbackTimer = setTimeout(() => {
+      if (!handled) {
+        navigate('/auth', { replace: true });
+      }
+    }, 5000);
+
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(fallbackTimer);
+    };
   }, [navigate]);
 
   return (

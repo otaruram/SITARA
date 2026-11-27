@@ -21,6 +21,33 @@ export default function Layout() {
     localStorage.setItem('sitara_theme', theme);
   }, [theme]);
 
+  // Tangkap redirect OAuth Supabase jika mendarat di '/' (Site URL fallback) bukan '/auth/callback'
+  useEffect(() => {
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    if (
+      location.pathname !== '/auth/callback' &&
+      (hash.includes('access_token=') || search.includes('code='))
+    ) {
+      navigate(`/auth/callback${search}${hash}`, { replace: true });
+      return;
+    }
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (
+        (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') &&
+        session &&
+        !localStorage.getItem('role') &&
+        location.pathname !== '/auth/callback' &&
+        location.pathname !== '/complete-profile'
+      ) {
+        navigate('/auth/callback', { replace: true });
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, [location.pathname, navigate]);
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     // Hapus sesi autentikasi saja tanpa menghapus cache aplikasi & laporan warga lokal
