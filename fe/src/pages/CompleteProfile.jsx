@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, ShieldAlert, Loader2, MapPin, ChevronDown, CheckCircle2 } from 'lucide-react';
 import SitaraLogo from '../components/SitaraLogo';
+import { supabase } from '../lib/supabase';
 import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout, getApiBaseUrl } from '../lib/appCache';
 
 const DEFAULT_FALLBACK_LOCATIONS = [
-  { rt: '005', rw: '007', kelurahan: 'Kebon Kelapa', kecamatan: 'Bogor Tengah', kota: 'KOTA BOGOR' }
+  { rt: '005', rw: '007', kelurahan: 'Kebon Kelapa', kecamatan: 'Bogor Tengah', kota: 'KOTA BOGOR' },
+  { rt: '008', rw: '009', kelurahan: 'Sekejati', kecamatan: 'Buahbatu', kota: 'KOTA BANDUNG' }
 ];
 
 export default function CompleteProfile() {
@@ -86,41 +88,76 @@ export default function CompleteProfile() {
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`${getApiBaseUrl()}/api/auth/complete-profile`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`,
-        },
-        body: JSON.stringify({ name, role, rt, rw, kelurahan, kecamatan, kota }),
-      });
-      
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || 'Gagal menyimpan profil');
+      const userEmail = (localStorage.getItem('email') || '').toLowerCase();
+      const normalizedKota = kota ? String(kota).trim().toUpperCase() : 'KOTA BOGOR';
 
-      // Simpan data ke localStorage & cache profil 24 jam
-      localStorage.setItem('role', data.user.role.toLowerCase());
-      localStorage.setItem('name', data.user.name);
-      localStorage.setItem('rt', data.user.rt);
-      localStorage.setItem('rw', data.user.rw);
-      localStorage.setItem('kelurahan', data.user.kelurahan);
-      localStorage.setItem('kecamatan', data.user.kecamatan);
-      localStorage.setItem('kota', data.user.kota || kota);
-      if (data.user.email) {
-        setCachedData(`user_profile_${data.user.email}`, { profileComplete: true, user: data.user }, 24 * 60 * 60 * 1000);
-      }
-      if (data.user.role === 'RT') {
-        invalidateCachedData('locations_list');
+      // 1. Simpan permanen di Supabase Auth user_metadata agar persisten lintas perangkat tanpa hit API
+      try {
+        await supabase.auth.updateUser({
+          data: {
+            sitara_name: name,
+            sitara_role: role,
+            sitara_rt: rt,
+            sitara_rw: rw,
+            sitara_kelurahan: kelurahan,
+            sitara_kecamatan: kecamatan,
+            sitara_kota: normalizedKota,
+          },
+        });
+      } catch {
+        // Non-fatal jika sesi offline
       }
 
-      // Arahkan ke dashboard
-      if (data.user.role === 'RT') {
+      const savedUser = {
+        email: userEmail,
+        name,
+        role,
+        rt,
+        rw,
+        kelurahan,
+        kecamatan,
+        kota: normalizedKota,
+      };
+
+      // 2. Simpan ke localStorage & cache profil lokal (7 hari)
+      localStorage.setItem('role', role.toLowerCase());
+      localStorage.setItem('name', name);
+      localStorage.setItem('rt', rt);
+      localStorage.setItem('rw', rw);
+      localStorage.setItem('kelurahan', kelurahan);
+      localStorage.setItem('kecamatan', kecamatan);
+      localStorage.setItem('kota', normalizedKota);
+      if (userEmail) {
+        setCachedData(`user_profile_${userEmail}`, { profileComplete: true, user: savedUser }, 7 * 24 * 60 * 60 * 1000);
+      }
+      if (role === 'RT') {
+        const currentLocs = getCachedData('locations_list')?.data || DEFAULT_FALLBACK_LOCATIONS;
+        const exists = currentLocs.some(l => l.rt === rt && l.rw === rw && l.kelurahan === kelurahan);
+        if (!exists) {
+          setCachedData('locations_list', [...currentLocs, { rt, rw, kelurahan, kecamatan, kota: normalizedKota }], 24 * 60 * 60 * 1000);
+        }
+      }
+
+      // 3. Sinkronisasi ke API backend di latar belakang tanpa memblokir navigasi
+      if (token) {
+        fetchWithTimeout(`${getApiBaseUrl()}/api/auth/complete-profile`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`,
+          },
+          body: JSON.stringify({ name, role, rt, rw, kelurahan, kecamatan, kota: normalizedKota }),
+        }, 4000).catch(() => {});
+      }
+
+      // 4. Langsung arahkan ke dashboard
+      if (role === 'RT') {
         navigate('/rt');
       } else {
         navigate('/warga');
       }
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Gagal menyimpan profil');
     } finally {
       setLoading(false);
     }

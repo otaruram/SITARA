@@ -19,11 +19,12 @@ export default function Auth() {
     setLoading(true);
     setError('');
     try {
-      // Production domain sitara.biz.id with Netlify preview & localhost support
+      // Pertahankan origin aktif (sitara.biz.id, www.sitara.biz.id, *.netlify.app, atau localhost)
       const redirectOrigin = (
         window.location.hostname === 'localhost' ||
         window.location.hostname === '127.0.0.1' ||
-        window.location.hostname.endsWith('.netlify.app')
+        window.location.hostname.endsWith('.netlify.app') ||
+        window.location.hostname.endsWith('sitara.biz.id')
       )
         ? window.location.origin 
         : 'https://sitara.biz.id';

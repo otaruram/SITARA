@@ -54,21 +54,25 @@ export function invalidateCachedData(keyPrefix = '') {
 
 /**
  * Resolves API base URL automatically:
- * - Uses VITE_API_URL if explicitly configured
+ * - Ignores any deprecated/dead onrender.com URL even if still present in hosting env vars
  * - Uses http://localhost:5000 in local development
- * - Uses same-origin '' in production on Netlify (routes to /api/* Netlify Function)
+ * - Uses Netlify Function endpoint in production
  */
 export function getApiBaseUrl() {
-  if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+  const envUrl = import.meta.env.VITE_API_URL;
+  if (envUrl && !envUrl.includes('onrender.com')) {
+    return envUrl.replace(/\/+$/, '');
   }
-  if (
-    typeof window !== 'undefined' &&
-    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ) {
-    return 'http://localhost:5000';
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return 'http://localhost:5000';
+    }
+    if (host.endsWith('.netlify.app')) {
+      return '';
+    }
   }
-  return '';
+  return 'https://sitara-app.netlify.app';
 }
 
 /**
