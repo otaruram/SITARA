@@ -19,8 +19,12 @@ export default function Auth() {
     setLoading(true);
     setError('');
     try {
-      // Hardcoded production domain sitara.biz.id with localhost fallback during local development
-      const redirectOrigin = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+      // Production domain sitara.biz.id with Netlify preview & localhost support
+      const redirectOrigin = (
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1' ||
+        window.location.hostname.endsWith('.netlify.app')
+      )
         ? window.location.origin 
         : 'https://sitara.biz.id';
 

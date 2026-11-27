@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, X, Paperclip, Loader2, MapPin, Send, RefreshCw, AlertCircle, CheckCircle2, Clock, Trash2 } from 'lucide-react';
 import { calculateCivicTriage } from '../data/triageHelper';
-import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout } from '../lib/appCache';
+import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout, getApiBaseUrl } from '../lib/appCache';
 
 export default function DashboardWarga() {
   const userEmailKey = localStorage.getItem('email') || 'default_warga';
@@ -53,7 +53,7 @@ export default function DashboardWarga() {
     try {
       let serverReports = cached?.data || [];
       try {
-        const res = await fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints/my`, {
+        const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/complaints/my`, {
           headers: { 'Authorization': `Bearer ${token}` }
         }, 4500);
         if (res.ok) {
@@ -170,7 +170,7 @@ export default function DashboardWarga() {
         if (latitude) formData.append('latitude', latitude);
         if (longitude) formData.append('longitude', longitude);
 
-        fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints`, {
+        fetchWithTimeout(`${getApiBaseUrl()}/api/complaints`, {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${token}` },
           body: formData
@@ -216,7 +216,7 @@ export default function DashboardWarga() {
       // Non-blocking server delete only if server ID
       const token = localStorage.getItem('token');
       if (token && !String(id).startsWith('LAP-WARGA-')) {
-        fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/complaints/${id}`, {
+        fetchWithTimeout(`${getApiBaseUrl()}/api/complaints/${id}`, {
           method: 'DELETE',
           headers: { 'Authorization': `Bearer ${token}` }
         }, 4500).catch(() => {});

@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { Loader2 } from 'lucide-react';
-import { getCachedData, setCachedData, fetchWithTimeout } from '../lib/appCache';
+import { getCachedData, setCachedData, fetchWithTimeout, getApiBaseUrl } from '../lib/appCache';
 
 export default function AuthCallback() {
   const navigate = useNavigate();
@@ -41,7 +41,7 @@ export default function AuthCallback() {
         }
 
         // 2. Jika belum ada di cache, cek ke database backend
-        const res = await fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth/profile`, {
+        const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/auth/profile`, {
           headers: { 'Authorization': `Bearer ${token}` }
         }, 6000);
         const data = await res.json();

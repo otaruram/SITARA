@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, ShieldAlert, Loader2, MapPin, ChevronDown, CheckCircle2 } from 'lucide-react';
 import SitaraLogo from '../components/SitaraLogo';
-import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout } from '../lib/appCache';
+import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout, getApiBaseUrl } from '../lib/appCache';
 
 const DEFAULT_FALLBACK_LOCATIONS = [
   { rt: '005', rw: '007', kelurahan: 'Kebon Kelapa', kecamatan: 'Bogor Tengah', kota: 'KOTA BOGOR' }
@@ -39,7 +39,7 @@ export default function CompleteProfile() {
         return;
       }
       try {
-        const res = await fetchWithTimeout(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth/locations`, {}, 4500);
+        const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/auth/locations`, {}, 4500);
         const data = await res.json();
         if (res.ok && data.data?.length) {
           setLocations(data.data);
@@ -86,7 +86,7 @@ export default function CompleteProfile() {
     setLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth/complete-profile`, {
+      const res = await fetch(`${getApiBaseUrl()}/api/auth/complete-profile`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -7,7 +7,7 @@ import {
 import * as XLSX from 'xlsx';
 import { get110ComplaintsForRT } from '../data/mock110Complaints';
 import { mergeReportsWith110Baseline } from '../data/triageHelper';
-import { getCachedData, setCachedData, fetchWithTimeout } from '../lib/appCache';
+import { getCachedData, setCachedData, fetchWithTimeout, getApiBaseUrl } from '../lib/appCache';
 
 export default function DashboardRT() {
   const userRt = localStorage.getItem('rt') || '005';
@@ -52,7 +52,7 @@ export default function DashboardRT() {
 
     if (forceRefresh) setLoading(true);
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+      const apiUrl = getApiBaseUrl();
       let fetchedReports = cached?.data || [];
       try {
         const res = await fetchWithTimeout(`${apiUrl}/api/complaints`, {
@@ -85,7 +85,7 @@ export default function DashboardRT() {
   const updateStatus = async (id, newStatus) => {
     try {
       const token = localStorage.getItem('token');
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+      const apiUrl = getApiBaseUrl();
       
       // Update local citizen submissions cache
       const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');

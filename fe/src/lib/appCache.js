@@ -53,6 +53,25 @@ export function invalidateCachedData(keyPrefix = '') {
 }
 
 /**
+ * Resolves API base URL automatically:
+ * - Uses VITE_API_URL if explicitly configured
+ * - Uses http://localhost:5000 in local development
+ * - Uses same-origin '' in production on Netlify (routes to /api/* Netlify Function)
+ */
+export function getApiBaseUrl() {
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL.replace(/\/+$/, '');
+  }
+  if (
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  ) {
+    return 'http://localhost:5000';
+  }
+  return '';
+}
+
+/**
  * Fetch wrapper with fast timeout so a sleeping backend never blocks the UI.
  */
 export async function fetchWithTimeout(url, options = {}, timeoutMs = 4500) {
