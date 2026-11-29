@@ -1,6 +1,6 @@
 import http from 'node:http';
 import { Socket } from 'node:net';
-import appModule from '../../dist/app.js';
+import appModule from '../../dist/app.bundle.cjs';
 
 const app = appModule.default || appModule;
 
@@ -17,7 +17,7 @@ export default async (webReq) => {
   const origin = webReq.headers.get('origin') || '*';
   const corsHeaders = buildCorsHeaders(origin);
 
-  // Tangani preflight OPTIONS secara instan (wajib body null untuk status 204!)
+  // Preflight OPTIONS wajib memakai body null untuk status 204
   if (webReq.method === 'OPTIONS') {
     return new Response(null, {
       status: 204,
@@ -85,7 +85,6 @@ export default async (webReq) => {
             }
           }
 
-          // Status 204 / 205 / 304 wajib menggunakan body null sesuai spesifikasi Fetch API
           const isNullBodyStatus = statusCode === 204 || statusCode === 205 || statusCode === 304;
           resolve(
             new Response(isNullBodyStatus ? null : Buffer.concat(chunks), {

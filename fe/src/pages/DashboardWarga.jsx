@@ -1,13 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Plus, X, Paperclip, Loader2, MapPin, Send, RefreshCw, AlertCircle, CheckCircle2, Clock, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Plus, X, Paperclip, Loader2, MapPin, Send, RefreshCw, AlertCircle, CheckCircle2, Clock, Trash2, Sparkles, Wand2 } from 'lucide-react';
 import { calculateCivicTriage } from '../data/triageHelper';
+import { AUTOFILL_PRESETS, ALL_AUTOFILL_PRESETS } from '../data/autofillPresets';
 import { getCachedData, setCachedData, invalidateCachedData, fetchWithTimeout, getApiBaseUrl } from '../lib/appCache';
 
 export default function DashboardWarga() {
   const userEmailKey = localStorage.getItem('email') || 'default_warga';
   const myCacheKey = `my_reports_${userEmailKey}`;
 
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(true);
   const [reports, setReports] = useState(() => {
     const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
     const cached = getCachedData(myCacheKey);
@@ -16,59 +17,64 @@ export default function DashboardWarga() {
     return [...localSubmissions.filter(r => !existingIds.has(r.id)), ...serverReports];
   });
   const [loadingData, setLoadingData] = useState(false);
-  
+
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [file, setFile] = useState(null);
-  
+
   const [whatsapp, setWhatsapp] = useState('');
   const [latitude, setLatitude] = useState(null);
   const [longitude, setLongitude] = useState(null);
   const [locationName, setLocationName] = useState('');
   const [gettingLocation, setGettingLocation] = useState(false);
-  
+
+  // State khusus preset Auto-Fill agar fallback score akurat 100% sesuai pilihan
+  const [activePreset, setActivePreset] = useState(null);
+  const presetCursorRef = useRef({ all: 0, critical: 0, medium: 0, low: 0 });
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
 
   const fetchMyComplaints = async (forceOrEvent = false) => {
     const forceRefresh = forceOrEvent === true || Boolean(forceOrEvent && typeof forceOrEvent === 'object' && 'nativeEvent' in forceOrEvent);
     const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
     const cached = getCachedData(myCacheKey);
 
-    // Gunakan cache lokal jika masih segar & bukan refresh manual
     if (!forceRefresh && cached && !cached.expired) {
       const existingIds = new Set((cached.data || []).map(r => r.id));
       setReports([...localSubmissions.filter(r => !existingIds.has(r.id)), ...(cached.data || [])]);
-      return;
     }
 
     const token = localStorage.getItem('token');
     if (!token) {
-      setCachedData(myCacheKey, [], 60 * 60 * 1000);
       setReports(localSubmissions);
       return;
     }
 
     if (forceRefresh) setLoadingData(true);
     try {
-      let serverReports = cached?.data || [];
-      try {
-        const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/complaints/my`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        }, 4500);
-        if (res.ok) {
-          const data = await res.json();
-          serverReports = data.data || [];
-          setCachedData(myCacheKey, serverReports, 60 * 60 * 1000);
-        } else {
-          setCachedData(myCacheKey, serverReports, 30 * 60 * 1000);
-        }
-      } catch {
-        setCachedData(myCacheKey, serverReports, 30 * 60 * 1000);
-      }
+      const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/complaints/my`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      }, 5000);
+      if (res.ok) {
+        const data = await res.json();
+        const serverReports = data.data || [];
+        setCachedData(myCacheKey, serverReports, 15 * 60 * 1000);
 
-      const existingIds = new Set(serverReports.map(r => r.id));
-      setReports([...localSubmissions.filter(r => !existingIds.has(r.id)), ...serverReports]);
+        // Bersihkan item lokal sementara yang sudah tersimpan di server (berdasarkan judul sama)
+        const serverTitles = new Set(serverReports.map(r => (r.title || '').trim().toLowerCase()));
+        const remainingLocal = localSubmissions.filter(
+          r => !serverReports.some(sr => sr.id === r.id) && !serverTitles.has((r.title || '').trim().toLowerCase())
+        );
+        if (remainingLocal.length !== localSubmissions.length) {
+          localStorage.setItem('sitara_citizen_submissions', JSON.stringify(remainingLocal));
+        }
+
+        setReports([...remainingLocal, ...serverReports]);
+      }
+    } catch {
+      // Gunakan cache lokal jika offline
     } finally {
       setLoadingData(false);
     }
@@ -77,6 +83,24 @@ export default function DashboardWarga() {
   useEffect(() => {
     fetchMyComplaints(false);
   }, []);
+
+  // Fungsi Tombol Auto-Fill
+  const handleAutoFill = (tier = 'all') => {
+    setError('');
+    setSuccessMsg('');
+    const pool = tier === 'all' ? ALL_AUTOFILL_PRESETS : (AUTOFILL_PRESETS[tier] || ALL_AUTOFILL_PRESETS);
+    const idx = presetCursorRef.current[tier] % pool.length;
+    presetCursorRef.current[tier] = idx + 1;
+
+    const chosen = pool[idx];
+    setTitle(chosen.title);
+    setDesc(chosen.description);
+    setWhatsapp(chosen.whatsapp);
+    setLatitude(chosen.latitude);
+    setLongitude(chosen.longitude);
+    setLocationName(chosen.locationName);
+    setActivePreset(chosen);
+  };
 
   const handleGetLocation = () => {
     if (!navigator.geolocation) {
@@ -102,14 +126,14 @@ export default function DashboardWarga() {
           const data = await res.json();
           const displayName = data.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
           setLocationName(displayName);
-          setCachedData(geoKey, displayName, 7 * 24 * 60 * 60 * 1000); // Cache 7 hari
+          setCachedData(geoKey, displayName, 7 * 24 * 60 * 60 * 1000);
         } catch {
           setLocationName(`${lat.toFixed(4)}, ${lng.toFixed(4)}`);
         }
         setGettingLocation(false);
       },
-      (error) => {
-        alert("Gagal mendapatkan lokasi: " + error.message);
+      (geoErr) => {
+        alert("Gagal mendapatkan lokasi: " + geoErr.message);
         setGettingLocation(false);
       }
     );
@@ -119,6 +143,7 @@ export default function DashboardWarga() {
     e.preventDefault();
     if (!title || !desc) return;
     setError('');
+    setSuccessMsg('');
     setSubmitting(true);
 
     try {
@@ -126,22 +151,29 @@ export default function DashboardWarga() {
       const userRt = localStorage.getItem('rt') || '005';
       const userRw = localStorage.getItem('rw') || '007';
       const userKel = localStorage.getItem('kelurahan') || 'Kebon Kelapa';
+      const userKec = localStorage.getItem('kecamatan') || 'Bogor Tengah';
+      const userKota = localStorage.getItem('kota') || 'KOTA BOGOR';
       const userName = localStorage.getItem('name') || 'Warga Terverifikasi';
       const userEmail = localStorage.getItem('email') || 'warga@sitara.biz.id';
 
-      // 1. Calculate instant NLP triage score
-      const triage = calculateCivicTriage(title, desc);
-      
-      const newSubmission = {
+      // 1. Tentukan skor AI (gunakan skor preset Auto-Fill jika cocok, atau NLP fallback cerdas)
+      const isMatchingPreset =
+        activePreset &&
+        activePreset.title.trim() === title.trim();
+      const computedTriage = isMatchingPreset
+        ? { score: activePreset.score, category: activePreset.category, reason: activePreset.aiReason }
+        : calculateCivicTriage(title, desc);
+
+      let finalRecord = {
         id: `LAP-WARGA-${Date.now().toString().slice(-6)}`,
         title,
         description: desc,
-        score: triage.score,
-        category: triage.category,
-        aiReason: triage.reason,
+        score: computedTriage.score,
+        category: computedTriage.category,
+        aiReason: computedTriage.reason,
         status: 'PENDING',
         createdAt: new Date().toISOString(),
-        whatsapp: whatsapp || '0812-xxxx-xxxx',
+        whatsapp: whatsapp || '0812-8890-1122',
         attachment: null,
         latitude,
         longitude,
@@ -151,39 +183,68 @@ export default function DashboardWarga() {
           email: userEmail,
           rt: userRt,
           rw: userRw,
-          kelurahan: userKel
-        }
+          kelurahan: userKel,
+        },
       };
 
-      // 2. Persist to localStorage & cache immediately for instant cross-tab / cross-role visibility
-      const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
-      localStorage.setItem('sitara_citizen_submissions', JSON.stringify([newSubmission, ...localSubmissions]));
-      setReports(prev => [newSubmission, ...prev.filter(r => r.id !== newSubmission.id)]);
-
-      // 3. Non-blocking background sync (tidak menghambat UI jika server sedang tidur)
+      // 2. Kirim & simpan langsung ke PostgreSQL Database melalui API Backend
+      let savedToDb = false;
       if (token) {
-        const formData = new FormData();
-        formData.append('title', title);
-        formData.append('description', desc);
-        if (file) formData.append('file', file);
-        if (whatsapp) formData.append('whatsapp', whatsapp);
-        if (latitude) formData.append('latitude', latitude);
-        if (longitude) formData.append('longitude', longitude);
+        try {
+          const formData = new FormData();
+          formData.append('title', title);
+          formData.append('description', desc);
+          if (file) formData.append('file', file);
+          if (whatsapp) formData.append('whatsapp', whatsapp);
+          if (latitude !== null && latitude !== undefined) formData.append('latitude', String(latitude));
+          if (longitude !== null && longitude !== undefined) formData.append('longitude', String(longitude));
+          formData.append('rt', userRt);
+          formData.append('rw', userRw);
+          formData.append('kelurahan', userKel);
+          formData.append('kecamatan', userKec);
+          formData.append('kota', userKota);
+          formData.append('reporterName', userName);
+          formData.append('presetScore', String(computedTriage.score));
+          formData.append('presetCategory', computedTriage.category);
+          formData.append('presetReason', computedTriage.reason);
 
-        fetchWithTimeout(`${getApiBaseUrl()}/api/complaints`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` },
-          body: formData
-        }, 5000)
-          .then(res => (res.ok ? res.json() : null))
-          .then(data => {
+          const res = await fetchWithTimeout(`${getApiBaseUrl()}/api/complaints`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` },
+            body: formData,
+          }, 8000);
+
+          if (res.ok) {
+            const data = await res.json();
             if (data?.data?.id) {
-              invalidateCachedData('rt_reports_');
-              invalidateCachedData('my_reports_');
+              finalRecord = {
+                ...finalRecord,
+                ...data.data,
+                isCitizenReport: true,
+                user: data.data.user || finalRecord.user,
+              };
+              savedToDb = true;
             }
-          })
-          .catch(() => {});
+          }
+        } catch (dbErr) {
+          console.warn('Fallback penyimpanan lokal aktif:', dbErr);
+        }
       }
+
+      // 3. Simpan juga ke sinkronisasi lokal & invalidate cache RT agar langsung tampil di Dashboard Pak RT!
+      invalidateCachedData('rt_reports_');
+      invalidateCachedData('my_reports_');
+
+      if (!savedToDb) {
+        const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
+        localStorage.setItem('sitara_citizen_submissions', JSON.stringify([finalRecord, ...localSubmissions]));
+      } else {
+        // Simpan ke cache my_reports terbaru
+        const prevServer = getCachedData(myCacheKey)?.data || [];
+        setCachedData(myCacheKey, [finalRecord, ...prevServer.filter(r => r.id !== finalRecord.id)], 15 * 60 * 1000);
+      }
+
+      setReports(prev => [finalRecord, ...prev.filter(r => r.id !== finalRecord.id)]);
 
       setTitle('');
       setDesc('');
@@ -192,7 +253,12 @@ export default function DashboardWarga() {
       setLatitude(null);
       setLongitude(null);
       setLocationName('');
-      setShowForm(false);
+      setActivePreset(null);
+      setSuccessMsg(
+        savedToDb
+          ? `Laporan berhasil disimpan ke Database (Skor Prioritas AI: ${finalRecord.score}) & langsung masuk ke Dashboard Pak RT!`
+          : `Laporan berhasil dicatat (Skor Prioritas AI: ${finalRecord.score}) & diteruskan ke antrean Dashboard Pak RT!`
+      );
     } catch (err) {
       setError(err.message || 'Gagal mengirim laporan');
     } finally {
@@ -203,23 +269,22 @@ export default function DashboardWarga() {
   const handleCancel = async (id) => {
     if (!window.confirm("Yakin ingin membatalkan laporan pengaduan ini?")) return;
     try {
-      // Remove from localStorage & cache
       const localSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
       const updatedLocal = localSubmissions.filter(r => r.id !== id);
       localStorage.setItem('sitara_citizen_submissions', JSON.stringify(updatedLocal));
       const cached = getCachedData(myCacheKey);
       if (cached?.data) {
-        setCachedData(myCacheKey, cached.data.filter(r => r.id !== id), 60 * 60 * 1000);
+        setCachedData(myCacheKey, cached.data.filter(r => r.id !== id), 15 * 60 * 1000);
       }
+      invalidateCachedData('rt_reports_');
       setReports(prev => prev.filter(r => r.id !== id));
 
-      // Non-blocking server delete only if server ID
       const token = localStorage.getItem('token');
       if (token && !String(id).startsWith('LAP-WARGA-')) {
         fetchWithTimeout(`${getApiBaseUrl()}/api/complaints/${id}`, {
           method: 'DELETE',
           headers: { 'Authorization': `Bearer ${token}` }
-        }, 4500).catch(() => {});
+        }, 5000).catch(() => {});
       }
     } catch (err) {
       alert(err.message);
@@ -227,7 +292,7 @@ export default function DashboardWarga() {
   };
 
   const getStatusBadge = (status) => {
-    switch(status.toUpperCase()) {
+    switch((status || 'PENDING').toUpperCase()) {
       case 'PENDING': 
         return (
           <span className="font-mono-code text-[11px] font-bold text-stone-600 bg-stone-100 border border-stone-300 px-2.5 py-1 rounded inline-flex items-center gap-1">
@@ -252,7 +317,7 @@ export default function DashboardWarga() {
   };
 
   const getScoreBadge = (score) => {
-    if (score >= 70) {
+    if (score >= 80) {
       return (
         <span className="font-mono-code font-bold text-xs bg-red-600 text-white px-2 py-0.5 rounded shadow-sm">
           Skor: {score} (Darurat)
@@ -262,13 +327,13 @@ export default function DashboardWarga() {
     if (score >= 40) {
       return (
         <span className="font-mono-code font-bold text-xs bg-amber-600 text-white px-2 py-0.5 rounded shadow-sm">
-          Skor: {score} (Sedang)
+          Skor: {score} (Menengah)
         </span>
       );
     }
     return (
       <span className="font-mono-code font-bold text-xs bg-stone-200 text-stone-800 px-2 py-0.5 rounded">
-        Skor: {score || 0} (Info)
+        Skor: {score || 0} (Ringan)
       </span>
     );
   };
@@ -299,21 +364,84 @@ export default function DashboardWarga() {
         </button>
       </div>
 
+      {successMsg && (
+        <div className="p-4 rounded border-2 border-emerald-300 bg-emerald-50 text-emerald-900 text-xs sm:text-sm font-mono-code flex items-center justify-between gap-3 shadow-sm">
+          <div className="flex items-center gap-2.5 font-bold">
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+          <button onClick={() => setSuccessMsg('')} className="text-emerald-700 hover:text-emerald-950 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Formulir Pelaporan (Material Style) */}
       {showForm && (
         <div className="p-6 sm:p-8 rounded border-2 border-hairline bg-[var(--bg-card)] space-y-6 shadow-xl animate-in slide-in-from-top-2 duration-200">
-          <div className="border-b border-hairline pb-4 flex items-center justify-between">
+          <div className="border-b border-hairline pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="font-serif-display text-2xl text-[var(--text-primary)] font-bold">
                 Formulir Laporan Pengaduan Warga
               </h2>
               <p className="text-xs text-[var(--text-muted)] font-mono-code mt-0.5">
-                AI Sumopod akan otomatis membaca deskripsi dan menilai tingkat prioritasnya dalam hitungan detik.
+                Sistem AI Triage otomatis menilai tingkat urgensi laporan dan menyimpannya ke database wilayah RT.
               </p>
             </div>
-            <span className="font-mono-code text-[11px] bg-orange-50 text-orange-700 border border-orange-200 px-2 py-1 rounded font-bold">
-              AI Triage Terhubung
+            <span className="self-start sm:self-auto font-mono-code text-[11px] bg-orange-50 text-orange-700 border border-orange-200 px-2.5 py-1 rounded font-bold inline-flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-orange-600" />
+              <span>AI Triage Aktif</span>
             </span>
+          </div>
+
+          {/* Panel Tombol Auto-Fill Cepat */}
+          <div className="p-3.5 sm:p-4 rounded-lg border border-orange-300/70 bg-orange-50/40 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="font-mono-code text-xs font-bold text-stone-800 flex items-center gap-1.5">
+                <Wand2 className="w-4 h-4 text-orange-600" />
+                <span>Isi Cepat Otomatis (Auto-Fill Simulasi Laporan):</span>
+              </div>
+              {activePreset && (
+                <span className="font-mono-code text-[11px] font-bold text-orange-700 bg-white border border-orange-200 px-2 py-0.5 rounded">
+                  Preset: {activePreset.label} • Estimasi Skor {activePreset.score}
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleAutoFill('all')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-stone-900 hover:bg-orange-700 text-white font-mono-code text-xs font-bold transition-colors shadow-sm cursor-pointer"
+              >
+                <Wand2 className="w-3.5 h-3.5 text-orange-400" />
+                <span>Auto-Fill Acak</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleAutoFill('critical')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-mono-code text-xs font-bold transition-colors shadow-sm cursor-pointer"
+              >
+                <span>🔴 Isi Darurat (≥80)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleAutoFill('medium')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-mono-code text-xs font-bold transition-colors shadow-sm cursor-pointer"
+              >
+                <span>🟡 Isi Menengah (40–79)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleAutoFill('low')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-emerald-700 hover:bg-emerald-800 text-white font-mono-code text-xs font-bold transition-colors shadow-sm cursor-pointer"
+              >
+                <span>🟢 Isi Ringan (&lt;40)</span>
+              </button>
+            </div>
           </div>
 
           {error && (
@@ -411,17 +539,17 @@ export default function DashboardWarga() {
             </div>
 
             {/* Submit Bar */}
-            <div className="flex items-center justify-between pt-4 border-t border-hairline">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-hairline">
               <span className="text-[11px] font-mono-code text-[var(--text-muted)]">
-                * Data langsung diteruskan ke dasbor pengurus RT setempat.
+                * Disimpan otomatis ke Database & langsung masuk ke Dashboard Pak RT setempat.
               </span>
               <button 
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-2 bg-stone-900 hover:bg-orange-700 text-white px-7 py-3 rounded font-mono-code text-xs font-bold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 bg-stone-900 hover:bg-orange-700 text-white px-7 py-3 rounded font-mono-code text-xs font-bold transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 {submitting ? <Loader2 className="w-4 h-4 animate-spin text-orange-400" /> : <Send className="w-4 h-4 text-orange-400" />}
-                <span>{submitting ? 'Menganalisis & Mengirim...' : 'Kirim Laporan Resmi'}</span>
+                <span>{submitting ? 'Menyimpan ke Database...' : 'Kirim Laporan Resmi'}</span>
               </button>
             </div>
           </form>
@@ -458,7 +586,7 @@ export default function DashboardWarga() {
           <div className="p-16 text-center space-y-2">
             <p className="font-serif-display text-xl text-[var(--text-primary)]">Belum Ada Pengaduan Tercatat</p>
             <p className="text-xs text-[var(--text-muted)] font-mono-code">
-              Lingkungan Anda aman. Klik tombol 'Buat Laporan Baru' jika menemukan masalah di wilayah.
+              Lingkungan Anda aman. Gunakan tombol Auto-Fill di atas untuk mencoba simulasi pengiriman laporan.
             </p>
           </div>
         ) : (

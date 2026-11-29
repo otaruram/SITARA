@@ -117,38 +117,30 @@ export function mergeReportsWith110Baseline(dbReports = [], localCitizenSubmissi
     }
   }
 
-  const citizenReports = Array.from(citizenMap.values());
+  // Sort citizen reports newest-first so newly submitted reports always appear at #1 on Page 1
+  const citizenReports = Array.from(citizenMap.values()).sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
 
   // If no live citizen reports, return pristine 110 baseline
   if (citizenReports.length === 0) {
     return baseline;
   }
 
-  // Bucket citizen reports by priority
-  const citizenCrit = citizenReports.filter(r => (r.score || 0) >= 80);
-  const citizenMed = citizenReports.filter(r => (r.score || 0) >= 40 && (r.score || 0) < 80);
-  const citizenLow = citizenReports.filter(r => (r.score || 0) < 40);
+  // Bucket citizen reports by priority (capped to bucket size so 25 / 60 / 25 = 110 stays exact)
+  const citizenCrit = citizenReports.filter(r => (r.score || 0) >= 80).slice(0, 25);
+  const citizenMed = citizenReports.filter(r => (r.score || 0) >= 40 && (r.score || 0) < 80).slice(0, 60);
+  const citizenLow = citizenReports.filter(r => (r.score || 0) < 40).slice(0, 25);
 
-  // Merge each bucket: place citizen reports at top, backfill with baseline to reach exact target numbers
-  // Kritis target = 25
-  const finalCrit = [
-    ...citizenCrit,
-    ...baseCrit.slice(citizenCrit.length)
-  ];
+  const pinnedCitizen = [...citizenCrit, ...citizenMed, ...citizenLow].sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
 
-  // Sedang target = 60
-  const finalMed = [
-    ...citizenMed,
-    ...baseMed.slice(citizenMed.length)
-  ];
+  // Backfill remaining slots per tier to maintain exact 25 Kritis, 60 Menengah, 25 Ringan (Total 110)
+  const remainingCrit = baseCrit.slice(citizenCrit.length);
+  const remainingMed = baseMed.slice(citizenMed.length);
+  const remainingLow = baseLow.slice(citizenLow.length);
 
-  // Ringan target = 25
-  const finalLow = [
-    ...citizenLow,
-    ...baseLow.slice(citizenLow.length)
-  ];
-
-  // Combine so all citizen reports appear prominently
-  // Sort critical first, then medium, then low
-  return [...finalCrit, ...finalMed, ...finalLow];
+  // Place citizen reports right at the top (#1 on Page 1) followed by sorted baseline tiers
+  return [...pinnedCitizen, ...remainingCrit, ...remainingMed, ...remainingLow];
 }

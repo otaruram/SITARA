@@ -4,7 +4,8 @@
   "main": "index.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "prisma generate && tsc",
+    "bundle:netlify": "esbuild src/app.ts --bundle --platform=node --target=node20 --format=cjs --external:@prisma/client --external:.prisma/client --outfile=dist/app.bundle.cjs",
+    "build": "prisma generate && tsc && npm run bundle:netlify",
     "start": "node dist/server.js",
     "seed": "tsx prisma/seed.ts"
   },

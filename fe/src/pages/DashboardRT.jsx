@@ -37,16 +37,14 @@ export default function DashboardRT() {
     const localCitizenSubmissions = JSON.parse(localStorage.getItem('sitara_citizen_submissions') || '[]');
     const cached = getCachedData(rtCacheKey);
 
-    // Cache-First: jika cache masih valid & bukan klik tombol Segarkan manual, gunakan cache tanpa hit server!
-    if (!forceRefresh && cached && !cached.expired) {
+    // Tampilkan instan dari cache terlebih dahulu (Stale-While-Revalidate)
+    if (cached?.data) {
       setReports(mergeReportsWith110Baseline(cached.data, localCitizenSubmissions, userRt, userRw, userKelurahan));
-      return;
     }
 
     const token = localStorage.getItem('token');
     if (!token) {
-      setCachedData(rtCacheKey, [], 60 * 60 * 1000);
-      setReports(mergeReportsWith110Baseline([], localCitizenSubmissions, userRt, userRw, userKelurahan));
+      setReports(mergeReportsWith110Baseline(cached?.data || [], localCitizenSubmissions, userRt, userRw, userKelurahan));
       return;
     }
 
@@ -55,20 +53,18 @@ export default function DashboardRT() {
       const apiUrl = getApiBaseUrl();
       let fetchedReports = cached?.data || [];
       try {
-        const res = await fetchWithTimeout(`${apiUrl}/api/complaints`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        }, 4500);
+        const res = await fetchWithTimeout(
+          `${apiUrl}/api/complaints?rt=${encodeURIComponent(userRt)}&rw=${encodeURIComponent(userRw)}`,
+          { headers: { 'Authorization': `Bearer ${token}` } },
+          6000
+        );
         if (res.ok) {
           const data = await res.json();
           fetchedReports = data.data || [];
-          setCachedData(rtCacheKey, fetchedReports, 60 * 60 * 1000); // Cache 1 jam
-        } else {
-          // Simpan cache agar tidak mengulang hit terus-menerus
-          setCachedData(rtCacheKey, fetchedReports, 30 * 60 * 1000);
+          setCachedData(rtCacheKey, fetchedReports, 15 * 60 * 1000);
         }
       } catch {
-        // Backend tidur/offline → simpan status cache selama 30 menit agar tidak hit berulang
-        setCachedData(rtCacheKey, fetchedReports, 30 * 60 * 1000);
+        // Tetap gunakan cache lokal jika jaringan offline
       }
 
       const merged = mergeReportsWith110Baseline(fetchedReports, localCitizenSubmissions, userRt, userRw, userKelurahan);
